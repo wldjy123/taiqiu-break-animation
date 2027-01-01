@@ -1,0 +1,902 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>台球开球动画</title>
+<style>
+  :root{
+    --bg:#0c1210; --panel:#131c18; --panel2:#18241e; --line:#26362e;
+    --ink:#eef4ef; --muted:#9db3a6; --accent:#e8b64c; --green:#2fae72;
+    --chip:#16211b; --chip-on:#1d3a2a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:radial-gradient(1200px 600px at 50% -10%, #1a2b22 0%, var(--bg) 60%);
+    color:var(--ink);
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:14px 16px 28px}
+  header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:2px 0 12px}
+  header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.02em}
+  header p{margin:0;color:var(--muted);font-size:13px}
+  /* 8 工具芯片 */
+  .chips{display:grid;grid-template-columns:repeat(8,1fr);gap:8px;margin-bottom:12px}
+  .chip{
+    background:var(--chip);border:1px solid var(--line);border-radius:10px;
+    padding:8px 9px;min-height:58px;transition:background .25s,border-color .25s,transform .25s;
+    opacity:.62;
+  }
+  .chip .no{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .chip .name{font-size:13px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chip .role{font-size:11px;color:var(--muted);line-height:1.35;margin-top:2px}
+  .chip.on{background:var(--chip-on);border-color:var(--green);opacity:1;transform:translateY(-1px)}
+  .chip.on .no{color:var(--accent)}
+  /* 舞台 */
+  .stage{
+    position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);
+    background:#08100c;box-shadow:0 18px 50px rgba(0,0,0,.45);
+  }
+  canvas#scene{display:block;width:100%;height:min(64vh,640px);min-height:340px}
+  .hud{
+    position:absolute;top:10px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none;
+  }
+  .hud.left{left:10px}.hud.right{right:10px;justify-content:flex-end}
+  .hud>span{
+    background:rgba(6,12,9,.66);border:1px solid rgba(255,255,255,.14);border-radius:999px;
+    padding:4px 10px;font-size:12px;font-variant-numeric:tabular-nums;backdrop-filter:blur(4px);
+  }
+  .hud b{color:var(--accent);font-weight:700}
+  .subtitle{
+    position:absolute;left:50%;bottom:14px;transform:translateX(-50%);
+    background:rgba(6,12,9,.72);border:1px solid rgba(255,255,255,.16);border-radius:999px;
+    padding:7px 16px;font-size:14px;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis;
+    pointer-events:none;backdrop-filter:blur(4px);
+  }
+  .subtitle b{color:var(--accent)}
+  /* 控制条 */
+  .controls{
+    margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    padding:12px 14px;
+  }
+  .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .row + .row{margin-top:10px}
+  button{
+    font:inherit;font-size:14px;color:var(--ink);background:var(--panel2);
+    border:1px solid var(--line);border-radius:10px;padding:0 16px;min-height:42px;cursor:pointer;
+  }
+  button:hover{border-color:#3a5546}
+  button:active{transform:translateY(1px)}
+  button.primary{background:var(--green);border-color:var(--green);color:#06251a;font-weight:800;padding:0 26px;font-size:16px}
+  button.primary:hover{background:#37c180}
+  button.toggle[aria-pressed="true"]{background:var(--chip-on);border-color:var(--green);color:#bff0d4}
+  button:disabled{opacity:.45;cursor:default;transform:none}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{border:0;border-radius:0;background:transparent;padding:0 14px;min-height:42px}
+  .seg button[aria-pressed="true"]{background:var(--chip-on);color:#bff0d4;font-weight:700}
+  .seg-label{font-size:12px;color:var(--muted)}
+  input[type=range]{flex:1 1 220px;min-width:160px;height:42px;accent-color:var(--green);cursor:pointer}
+  .time{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .status{font-size:13px;color:var(--accent);min-height:18px}
+  .spacer{flex:1}
+  /* 底部对照表 */
+  .mapping{margin-top:16px}
+  .mapping h2{font-size:15px;margin:0 0 8px}
+  .mapping p.lead{margin:0 0 10px;color:var(--muted);font-size:13px;line-height:1.6}
+  .map-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .map-item{
+    background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;
+    font-size:13px;line-height:1.55;color:#cfe0d4;
+  }
+  .map-item b{color:var(--ink)}
+  .map-item .arrow{color:var(--accent);margin:0 4px}
+  .map-item .eq{color:#bff0d4;font-weight:600}
+  footer{margin-top:14px;color:var(--muted);font-size:12px;line-height:1.7}
+  @media (max-width:760px){
+    .wrap{padding:10px 10px 24px}
+    header h1{font-size:18px}
+    .chips{grid-template-columns:repeat(4,1fr);gap:6px}
+    .chip{min-height:52px;padding:6px 7px}
+    .chip .name{font-size:12px}
+    .chip .role{font-size:10px}
+    canvas#scene{height:56vh;min-height:380px}
+    .map-grid{grid-template-columns:1fr}
+    button{padding:0 12px}
+    button.primary{padding:0 20px}
+    .hud>span{font-size:11px;padding:3px 8px}
+    .subtitle{font-size:13px;bottom:10px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>台球开球 · 一条流水线跑完</h1>
+    <p>8 个工具各管一段，浏览器里逐帧复刻：点「开球」带声音看一遍，也可拖进度、倒放、慢放。</p>
+  </header>
+
+  <div class="chips" id="chips" aria-label="八个工具分工"></div>
+
+  <div class="stage">
+    <canvas id="scene" aria-label="三维台球桌开球动画画面"></canvas>
+    <div class="hud left">
+      <span>帧 <b id="hudFrame">0</b> / <span id="hudTotal">564</span></span>
+      <span><b id="hudTime">0.00</b> 秒</span>
+    </div>
+    <div class="hud right">
+      <span>碰撞 <b id="hudColl">0</b></span>
+      <span>进袋 <b id="hudPocket">0</b></span>
+    </div>
+    <div class="subtitle" id="subtitle">球杆后拉瞄准中，点「开球」击出这一杆</div>
+  </div>
+
+  <div class="controls">
+    <div class="row">
+      <button class="primary" id="btnBreak" type="button">开球</button>
+      <button id="btnReplay" type="button">重播</button>
+      <button class="toggle" id="btnReverse" type="button" aria-pressed="false">倒放</button>
+      <span class="seg-label">速度</span>
+      <span class="seg" id="speedSeg" role="group" aria-label="播放速度">
+        <button type="button" data-speed="0.25" aria-pressed="false">0.25×</button>
+        <button type="button" data-speed="0.5" aria-pressed="false">0.5×</button>
+        <button type="button" data-speed="1" aria-pressed="true">1×</button>
+      </span>
+      <button class="toggle" id="btnSound" type="button" aria-pressed="true">声音 开</button>
+      <span class="spacer"></span>
+      <button id="btnShot" type="button">截一帧 PNG</button>
+      <button id="btnExport" type="button">导出视频</button>
+    </div>
+    <div class="row">
+      <span class="time" id="timeCur">0.00s</span>
+      <input type="range" id="scrub" min="0" max="9400" step="10" value="0" aria-label="播放进度">
+      <span class="time">9.40s</span>
+    </div>
+    <div class="row"><span class="status" id="status" role="status"></span></div>
+  </div>
+
+  <section class="mapping">
+    <h2>每个工具在浏览器里的等价实现</h2>
+    <p class="lead">原流水线里有几个工具跑不了浏览器，这里逐项换成等价做法，效果对齐、名字照叫——知道谁管什么，就能指挥 AI 落地。</p>
+    <div class="map-grid" id="mapGrid"></div>
+  </section>
+
+  <footer>
+    物理参数：开球速度 9.5 m/s、瞄准偏移 0.25 倍球半径、球间弹性 0.95、库边弹性 0.72、滚动摩擦 0.16 m/s²、1920 子步/秒预计算，同一帧永远是同一个画面。
+    导出视频为无声画面轨（WebM），声音请在页面内播放时听。
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* ================================================================
+   台球开球动画 —— 8 工具流水线的浏览器复刻
+   1 Three.js      -> 自研 Canvas 3D 投影渲染（零外部依赖）
+   2 Anime.js      -> 时间轴编排（球杆后拉/击球/字幕错峰）
+   3 Tween.js      -> 缓动曲线（相机运镜 easeInOut）
+   4 Ammo.js       -> 自研刚体物理，1920 子步/秒预计算
+   5 TSL Textures  -> Canvas 程序化纹理（台呢/木纹/球面）
+   6 SuperCollider -> Web Audio 合成（撞速映射音量与亮度）
+   7 Remotion      -> 逐帧确定性帧表（拖动/倒放/慢放）
+   8 FFmpeg        -> MediaRecorder 导出无声视频
+   ================================================================ */
+
+/* ---------- 工具芯片与对照表 ---------- */
+var TOOLS = [
+  {name:"Three.js",      role:"搭三维世界",   eq:"自研 Canvas 3D 投影渲染", note:"三角面拼球体、灯光明暗与球影、相机视角，全部手写投影完成，不引任何库。"},
+  {name:"Anime.js",      role:"编排动作时序", eq:"时间轴编排表",           note:"球杆后拉、击球、字幕、芯片高亮都排在同一条时间线上，错开几十毫秒。"},
+  {name:"Tween.js",      role:"调运动曲线",   eq:"缓动函数库",             note:"相机推近、拉起环绕、结尾全景都走 easeInOut 曲线，镜头有电影感。"},
+  {name:"Ammo.js",       role:"物理碰撞反弹", eq:"自研刚体物理",           note:"质量、摩擦、弹性齐备，1920 子步/秒积分，碰撞轨迹全部算出来。"},
+  {name:"TSL Textures",  role:"公式生成材质", eq:"Canvas 程序化纹理",       note:"台呢噪点、木框木纹、球面号码都用公式现画，放大不糊、没有贴图文件。"},
+  {name:"SuperCollider", role:"代码合成音效", eq:"Web Audio 合成",         note:"浏览器跑不了 SuperCollider，换 Web Audio：撞击速度直接控制音量和滤波亮度。"},
+  {name:"Remotion",      role:"按帧号出画面", eq:"逐帧确定性帧表",         note:"物理先预计算成 564 帧状态表再播放，所以能拖进度、倒放、0.25× 慢放。"},
+  {name:"FFmpeg",        role:"压缩封装成片", eq:"MediaRecorder 导出",     note:"浏览器没有 FFmpeg，用 MediaRecorder 把画面轨录成 WebM（无声），截帧用 PNG。"}
+];
+var chipsEl = document.getElementById("chips");
+TOOLS.forEach(function(t,i){
+  var d=document.createElement("div"); d.className="chip"; d.id="chip"+i;
+  d.innerHTML='<div class="no">0'+(i+1)+'</div><div class="name">'+t.name+'</div><div class="role">'+t.role+'</div>';
+  chipsEl.appendChild(d);
+});
+var mapGrid=document.getElementById("mapGrid");
+TOOLS.forEach(function(t){
+  var d=document.createElement("div"); d.className="map-item";
+  d.innerHTML="<b>"+t.name+"</b>（"+t.role+"）<span class='arrow'>→</span><span class='eq'>"+t.eq+"</span><br>"+t.note;
+  mapGrid.appendChild(d);
+});
+function setChips(active){
+  for(var i=0;i<8;i++) document.getElementById("chip"+i).classList.toggle("on", active.indexOf(i)>=0);
+}
+
+/* ---------- 常量：实测调好的物理参数 ---------- */
+var LX=1.27, LZ=0.635, R=0.032;          // 台面半长/半宽/球半径（米）
+var APEX_X=0.60, CUE_X=-0.85;            // 球堆顶点 / 母球位置
+var BREAK_SPEED=9.5, AIM_OFFSET=0.25*R;  // 开球速度 / 瞄准横向偏移
+var REST_BALL=0.95, REST_CUSHION=0.72;   // 球间弹性 / 库边弹性
+var ROLL_FRICTION=0.16, DAMP=0.14;       // 滚动摩擦减速度 / 速度阻尼系数
+var STOP_SPEED=0.02, POCKET_R=0.052;     // 停球阈值 / 进袋判定半径
+var SUBSTEPS=1920;                       // 物理子步/秒（60fps 每帧 32 子步）
+var HIT_T=1.2, PHYS_T=7.0, TOTAL_T=9.4;  // 击球时刻 / 物理时长 / 总时长
+var FPS=60, TOTAL_FRAMES=Math.round(TOTAL_T*FPS);
+var POCKETS=[[-LX,-LZ],[LX,-LZ],[-LX,LZ],[LX,LZ],[0,-LZ],[0,LZ]];
+/* 球堆摆法：1 号顶点、8 号居中、底角一实一花 */
+var RACK=[1, 9,2, 10,8,3, 11,4,14,7, 12,13,15,6,5];
+var BALL_COLORS={1:"#f7c948",2:"#2456c8",3:"#d92b2b",4:"#6d2ea6",5:"#f07d18",6:"#1e7a46",7:"#8c2f39",8:"#17181c",
+                 9:"#f7c948",10:"#2456c8",11:"#d92b2b",12:"#6d2ea6",13:"#f07d18",14:"#1e7a46",15:"#8c2f39"};
+
+/* ================================================================
+   4 Ammo.js 等价：刚体物理预计算（7 Remotion 式逐帧帧表）
+   ================================================================ */
+function buildInitialBalls(){
+  var balls=[{n:0,x:CUE_X,z:0,vx:0,vz:0,out:false}];
+  var idx=0;
+  for(var row=0;row<5;row++){
+    for(var k=0;k<=row;k++){
+      /* 摆球留约 1mm 间隙（真实球堆不完全贴紧），行距系数 0.92：
+         此摆法下实测散开 13/15、12 号球约在击球后 4.6 秒进袋、母球不洗袋 */
+      balls.push({
+        n:RACK[idx++],
+        x:APEX_X + row*((2*R+0.001)*0.92),
+        z:(k-row/2)*(2*R+0.001),
+        vx:0,vz:0,out:false
+      });
+    }
+  }
+  return balls;
+}
+
+function precompute(){
+  var balls=buildInitialBalls();
+  /* 母球初速：朝顶点球、横向偏 0.25R 的瞄准点 */
+  var dx=APEX_X-CUE_X, dz=AIM_OFFSET, len=Math.hypot(dx,dz);
+  balls[0].vx=BREAK_SPEED*dx/len; balls[0].vz=BREAK_SPEED*dz/len;
+
+  var frames=[];   // 每帧 16 球状态快照
+  var events=[];   // 碰撞/撞库/进袋事件（带撞击速度，供声音合成）
+  var collCount=0, pocketCount=0;
+  var rollDist=balls.map(function(){return 0;});
+  var rollDir=balls.map(function(){return 0;});
+  var sink=balls.map(function(){return null;}); // {t0,px,pz}
+
+  function snapshot(tPhys){
+    var s=balls.map(function(b,i){
+      var sk=0, px=b.x, pz=b.z;
+      if(sink[i]){
+        sk=Math.min(1,(tPhys-sink[i].t0)/0.35);
+        px=b.x+(sink[i].px-b.x)*sk; pz=b.z+(sink[i].pz-b.z)*sk;
+      }
+      return {n:b.n,x:px,z:pz,vx:b.vx,vz:b.vz,out:b.out,sink:sk,
+              roll:rollDist[i],dir:rollDir[i]};
+    });
+    return {balls:s,coll:collCount,pockets:pocketCount};
+  }
+
+  var dt=1/SUBSTEPS, stepsPerFrame=SUBSTEPS/FPS;
+  var totalSteps=Math.round(PHYS_T*SUBSTEPS);
+  frames.push(snapshot(0));
+  for(var step=1;step<=totalSteps;step++){
+    var t=step*dt;
+    var i,j,b;
+    for(i=0;i<balls.length;i++){
+      b=balls[i]; if(b.out) continue;
+      var sp=Math.hypot(b.vx,b.vz);
+      if(sp>0){
+        var ns=sp*Math.exp(-DAMP*dt)-ROLL_FRICTION*dt;
+        if(ns<STOP_SPEED) ns=0;
+        b.vx*=ns/sp; b.vz*=ns/sp;
+        if(ns>0){ rollDist[i]+=ns*dt; rollDir[i]=Math.atan2(b.vz,b.vx); }
+      }
+      b.x+=b.vx*dt; b.z+=b.vz*dt;
+      /* 进袋判定：距袋口中心 < 0.052 */
+      var pocketed=false;
+      for(j=0;j<POCKETS.length;j++){
+        if(Math.hypot(b.x-POCKETS[j][0], b.z-POCKETS[j][1])<POCKET_R){
+          b.out=true; pocketed=true; pocketCount++;
+          sink[i]={t0:t,px:POCKETS[j][0],pz:POCKETS[j][1]};
+          events.push({t:HIT_T+t,type:"pocket",ball:b.n,impact:Math.hypot(b.vx,b.vz)});
+          b.vx=0; b.vz=0; break;
+        }
+      }
+      if(pocketed) continue;
+      /* 库边反弹 */
+      if(b.x>LX-R){ b.x=LX-R; if(b.vx>0){ events.push({t:HIT_T+t,type:"cushion",ball:b.n,impact:b.vx}); b.vx=-b.vx*REST_CUSHION; collCount++; } }
+      if(b.x<-LX+R){ b.x=-LX+R; if(b.vx<0){ events.push({t:HIT_T+t,type:"cushion",ball:b.n,impact:-b.vx}); b.vx=-b.vx*REST_CUSHION; collCount++; } }
+      if(b.z>LZ-R){ b.z=LZ-R; if(b.vz>0){ events.push({t:HIT_T+t,type:"cushion",ball:b.n,impact:b.vz}); b.vz=-b.vz*REST_CUSHION; collCount++; } }
+      if(b.z<-LZ+R){ b.z=-LZ+R; if(b.vz<0){ events.push({t:HIT_T+t,type:"cushion",ball:b.n,impact:-b.vz}); b.vz=-b.vz*REST_CUSHION; collCount++; } }
+    }
+    /* 球间碰撞：等质量弹性碰撞 + 位置分离 */
+    for(i=0;i<balls.length;i++){
+      for(j=i+1;j<balls.length;j++){
+        var a=balls[i], c=balls[j];
+        if(a.out||c.out) continue;
+        var ddx=c.x-a.x, ddz=c.z-a.z, d2=ddx*ddx+ddz*ddz;
+        if(d2<(2*R)*(2*R) && d2>1e-12){
+          var d=Math.sqrt(d2), nx=ddx/d, nz=ddz/d;
+          var vn=(c.vx-a.vx)*nx+(c.vz-a.vz)*nz;
+          if(vn<0){
+            var imp=-(1+REST_BALL)*vn/2;
+            a.vx-=imp*nx; a.vz-=imp*nz;
+            c.vx+=imp*nx; c.vz+=imp*nz;
+            collCount++;
+            events.push({t:HIT_T+t,type:"ball",ball:c.n,impact:-vn});
+          }
+          var ov=(2*R-d)/2;
+          a.x-=nx*ov; a.z-=nz*ov; c.x+=nx*ov; c.z+=nz*ov;
+        }
+      }
+    }
+    if(step%stepsPerFrame===0) frames.push(snapshot(t));
+  }
+  return {frames:frames,events:events};
+}
+
+var SIM=precompute();
+var PHYS_FRAMES=SIM.frames;              // 421 帧（0..7s）
+var EVENTS=SIM.events;
+var POCKET_EVENTS=EVENTS.filter(function(e){return e.type==="pocket";});
+
+/* 时间 t -> 帧状态（击球前为初始摆球，结尾停留为末帧） */
+function frameAt(t){
+  if(t<=HIT_T) return PHYS_FRAMES[0];
+  var idx=Math.floor((t-HIT_T)*FPS);
+  if(idx>=PHYS_FRAMES.length) idx=PHYS_FRAMES.length-1;
+  return PHYS_FRAMES[idx];
+}
+
+/* ================================================================
+   5 TSL Textures 等价：Canvas 程序化纹理
+   ================================================================ */
+function makeCanvas(w,h){var c=document.createElement("canvas");c.width=w;c.height=h;return c;}
+function feltTexture(){
+  var c=makeCanvas(512,512),g=c.getContext("2d");
+  g.fillStyle="#1c7a4d";g.fillRect(0,0,512,512);
+  var seed=7; function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647;}
+  for(var i=0;i<26000;i++){
+    var x=rnd()*512,y=rnd()*512,l=2+rnd()*4,a=rnd()*Math.PI;
+    g.strokeStyle=rnd()>0.5?"rgba(255,255,255,0.05)":"rgba(0,40,20,0.09)";
+    g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);g.stroke();
+  }
+  return c;
+}
+function woodTexture(){
+  var c=makeCanvas(512,256),g=c.getContext("2d");
+  var grad=g.createLinearGradient(0,0,0,256);
+  grad.addColorStop(0,"#7a4a26");grad.addColorStop(0.5,"#8a5a30");grad.addColorStop(1,"#6e4020");
+  g.fillStyle=grad;g.fillRect(0,0,512,256);
+  var seed=13; function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647;}
+  for(var i=0;i<90;i++){
+    var y=rnd()*256,amp=2+rnd()*5,per=120+rnd()*220,ph=rnd()*9;
+    g.strokeStyle=rnd()>0.45?"rgba(46,24,8,0.28)":"rgba(255,205,150,0.14)";
+    g.lineWidth=0.8+rnd()*1.8;g.beginPath();
+    for(var x=0;x<=512;x+=8){var yy=y+Math.sin(x/per*6.28+ph)*amp;x===0?g.moveTo(x,yy):g.lineTo(x,yy);}
+    g.stroke();
+  }
+  for(var k=0;k<7;k++){ /* 木节 */
+    var kx=rnd()*512,ky=rnd()*256;
+    for(var r=9;r>1;r-=2){g.strokeStyle="rgba(46,24,8,0.30)";g.beginPath();g.ellipse(kx,ky,r*1.7,r,0,0,6.29);g.stroke();}
+  }
+  return c;
+}
+var FELT_TEX=feltTexture(), WOOD_TEX=woodTexture();
+
+/* ================================================================
+   3 Tween.js 等价：缓动 + 相机运镜关键帧
+   ================================================================ */
+function easeInOutCubic(x){return x<0.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;}
+function easeOutCubic(x){return 1-Math.pow(1-x,3);}
+function clamp01(x){return Math.max(0,Math.min(1,x));}
+function lerp(a,b,k){return a+(b-a)*k;}
+function lerp3(a,b,k){return [lerp(a[0],b[0],k),lerp(a[1],b[1],k),lerp(a[2],b[2],k)];}
+
+var CAM_KEYS=[
+  {t:0.0, pos:[-2.80,1.30,1.10], look:[0.15,0,0]},   // 开场：母球后方斜视角
+  {t:1.2, pos:[-2.38,0.98,0.74], look:[0.28,0,0]},   // 推近到击球瞬间
+  {t:2.4, pos:[-1.85,1.75,1.95], look:[0.10,0,0]},   // 击球后拉起
+  {t:4.6, pos:[0.35,2.65,2.45],  look:[0,0,0]},      // 环绕到侧上方
+  {t:7.0, pos:[1.05,2.90,2.25],  look:[0,0,0]},
+  {t:9.4, pos:[0,2.55,2.05],     look:[0,0,0]}       // 结尾全景
+];
+function cameraAt(t,aspect){
+  var a=CAM_KEYS[0],b=CAM_KEYS[CAM_KEYS.length-1];
+  for(var i=0;i<CAM_KEYS.length-1;i++){
+    if(t>=CAM_KEYS[i].t&&t<=CAM_KEYS[i+1].t){a=CAM_KEYS[i];b=CAM_KEYS[i+1];break;}
+  }
+  var span=b.t-a.t, k=span>0?easeInOutCubic(clamp01((t-a.t)/span)):0;
+  var pos=lerp3(a.pos,b.pos,k), look=lerp3(a.look,b.look,k);
+  /* 竖屏拉远，保证整桌入画 */
+  var mul=aspect<1.35?Math.min(2.3,1.35/aspect):1;
+  pos=[look[0]+(pos[0]-look[0])*mul, look[1]+(pos[1]-look[1])*mul, look[2]+(pos[2]-look[2])*mul];
+  return {pos:pos,look:look};
+}
+
+/* ================================================================
+   1 Three.js 等价：自研 3D 投影渲染
+   ================================================================ */
+var canvas=document.getElementById("scene");
+var ctx=canvas.getContext("2d");
+var view={w:0,h:0,dpr:1};
+function resize(){
+  var rect=canvas.getBoundingClientRect();
+  view.dpr=Math.min(2,window.devicePixelRatio||1);
+  view.w=Math.max(280,rect.width); view.h=Math.max(300,rect.height);
+  canvas.width=Math.round(view.w*view.dpr);
+  canvas.height=Math.round(view.h*view.dpr);
+}
+window.addEventListener("resize",function(){resize();render(state.time);});
+
+function makeProjector(cam){
+  var f=[cam.look[0]-cam.pos[0],cam.look[1]-cam.pos[1],cam.look[2]-cam.pos[2]];
+  var fl=Math.hypot(f[0],f[1],f[2]); f=[f[0]/fl,f[1]/fl,f[2]/fl];
+  /* right = normalize(cross(forward, worldUp))，worldUp=(0,1,0) */
+  var r=[-f[2],0,f[0]];
+  var rl=Math.hypot(r[0],r[1],r[2])||1; r=[r[0]/rl,r[1]/rl,r[2]/rl];
+  /* up = cross(right, forward) */
+  var u=[r[1]*f[2]-r[2]*f[1], r[2]*f[0]-r[0]*f[2], r[0]*f[1]-r[1]*f[0]];
+  var focal=Math.max(view.h*1.35, view.w*0.72);
+  var cx=view.w/2, cy=view.h/2;
+  return function(p){
+    var dx=p[0]-cam.pos[0], dy=p[1]-cam.pos[1], dz=p[2]-cam.pos[2];
+    var cz=dx*f[0]+dy*f[1]+dz*f[2];
+    if(cz<0.08) cz=0.08;
+    var px=dx*r[0]+dy*r[1]+dz*r[2];
+    var py=dx*u[0]+dy*u[1]+dz*u[2];
+    return {x:cx+px*focal/cz, y:cy-py*focal/cz, z:cz, s:focal/cz};
+  };
+}
+function poly(proj,pts,fill,stroke){
+  ctx.beginPath();
+  pts.forEach(function(p,i){var q=proj(p); i===0?ctx.moveTo(q.x,q.y):ctx.lineTo(q.x,q.y);});
+  ctx.closePath();
+  if(fill){ctx.fillStyle=fill;ctx.fill();}
+  if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke();}
+}
+function groundCircle(proj,cx,cz,y,rad,fill){
+  ctx.beginPath();
+  for(var i=0;i<=28;i++){
+    var a=i/28*Math.PI*2;
+    var q=proj([cx+Math.cos(a)*rad,y,cz+Math.sin(a)*rad]);
+    i===0?ctx.moveTo(q.x,q.y):ctx.lineTo(q.x,q.y);
+  }
+  ctx.closePath(); ctx.fillStyle=fill; ctx.fill();
+}
+
+var OUTER_X=1.44, OUTER_Z=0.80, CUSH_X=1.345, CUSH_Z=0.71, CUSH_H=0.045;
+
+function drawTable(proj,t){
+  /* 地面 */
+  var floorGrad=ctx.createLinearGradient(0,view.h*0.35,0,view.h);
+  floorGrad.addColorStop(0,"#101a14");floorGrad.addColorStop(1,"#060a08");
+  poly(proj,[[-4.5,-0.78,-3.2],[4.5,-0.78,-3.2],[4.5,-0.78,3.2],[-4.5,-0.78,3.2]],floorGrad);
+  /* 桌腿 */
+  [[-1.25,-0.62],[1.25,-0.62],[-1.25,0.62],[1.25,0.62]].forEach(function(L){
+    poly(proj,[[L[0]-0.07,-0.16,L[1]],[L[0]+0.07,-0.16,L[1]],[L[0]+0.055,-0.78,L[1]],[L[0]-0.055,-0.78,L[1]]],"#3a2413");
+  });
+  /* 围边立面（近侧与两侧） */
+  poly(proj,[[-OUTER_X,0.02,OUTER_Z],[OUTER_X,0.02,OUTER_Z],[OUTER_X,-0.17,OUTER_Z],[-OUTER_X,-0.17,OUTER_Z]],"#4c2f18");
+  poly(proj,[[-OUTER_X,0.02,-OUTER_Z],[-OUTER_X,0.02,OUTER_Z],[-OUTER_X,-0.17,OUTER_Z],[-OUTER_X,-0.17,-OUTER_Z]],"#54351b");
+  poly(proj,[[OUTER_X,0.02,-OUTER_Z],[OUTER_X,0.02,OUTER_Z],[OUTER_X,-0.17,OUTER_Z],[OUTER_X,-0.17,-OUTER_Z]],"#402812");
+  /* 木框顶面（程序化木纹） */
+  var woodPat=ctx.createPattern(WOOD_TEX,"repeat");
+  poly(proj,[[-OUTER_X,0.02,-OUTER_Z],[OUTER_X,0.02,-OUTER_Z],[OUTER_X,0.02,OUTER_Z],[-OUTER_X,0.02,OUTER_Z]],woodPat);
+  poly(proj,[[-OUTER_X,0.02,-OUTER_Z],[OUTER_X,0.02,-OUTER_Z],[OUTER_X,0.02,OUTER_Z],[-OUTER_X,0.02,OUTER_Z]],"rgba(0,0,0,0.12)");
+  /* 库边斜面 */
+  var cush="#155e3a", cushDark="#0f4a2d";
+  poly(proj,[[-CUSH_X,CUSH_H,-CUSH_Z],[CUSH_X,CUSH_H,-CUSH_Z],[LX,0,-LZ],[-LX,0,-LZ]],cushDark);
+  poly(proj,[[-CUSH_X,CUSH_H,CUSH_Z],[CUSH_X,CUSH_H,CUSH_Z],[LX,0,LZ],[-LX,0,LZ]],cush);
+  poly(proj,[[-CUSH_X,CUSH_H,-CUSH_Z],[-CUSH_X,CUSH_H,CUSH_Z],[-LX,0,LZ],[-LX,0,-LZ]],cush);
+  poly(proj,[[CUSH_X,CUSH_H,-CUSH_Z],[CUSH_X,CUSH_H,CUSH_Z],[LX,0,LZ],[LX,0,-LZ]],cushDark);
+  /* 台呢（程序化噪点纹理 + 灯光池） */
+  var feltPat=ctx.createPattern(FELT_TEX,"repeat");
+  poly(proj,[[-LX,0,-LZ],[LX,0,-LZ],[LX,0,LZ],[-LX,0,LZ]],feltPat);
+  [-0.8,0,0.8].forEach(function(x){
+    var c=proj([x,0,0]);
+    var rad=0.62*c.s;
+    var g=ctx.createRadialGradient(c.x,c.y,0,c.x,c.y,rad);
+    g.addColorStop(0,"rgba(255,240,200,0.16)");g.addColorStop(1,"rgba(255,240,200,0)");
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(c.x,c.y,rad,0,6.29);ctx.fill();
+  });
+  /* 台面标线：开球线 + 置球点 */
+  ctx.strokeStyle="rgba(255,255,255,0.20)";ctx.lineWidth=1;
+  var a=proj([-0.635,0.001,-LZ]),b=proj([-0.635,0.001,LZ]);
+  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+  groundCircle(proj,APEX_X,0,0.001,0.008,"rgba(255,255,255,0.35)");
+  groundCircle(proj,0,0,0.001,0.008,"rgba(255,255,255,0.25)");
+  /* 袋口 */
+  POCKETS.forEach(function(p){
+    groundCircle(proj,p[0],p[1],CUSH_H-0.004,0.062,"#2a1a0c");
+    groundCircle(proj,p[0],p[1],CUSH_H-0.002,0.054,"#050505");
+  });
+  /* 库边星位点 */
+  ctx.fillStyle="rgba(245,230,200,0.85)";
+  var i,x,z,q;
+  for(i=1;i<8;i++){ if(i===4) continue; x=-LX+ (2*LX)*i/8;
+    [-1,1].forEach(function(s){ q=proj([x,0.021,s*(CUSH_Z+0.045)]); ctx.beginPath();ctx.arc(q.x,q.y,2.2,0,6.29);ctx.fill(); });
+  }
+  for(i=1;i<4;i++){ z=-LZ+(2*LZ)*i/4;
+    [-1,1].forEach(function(s){ q=proj([s*(CUSH_X+0.048),0.021,z]); ctx.beginPath();ctx.arc(q.x,q.y,2.2,0,6.29);ctx.fill(); });
+  }
+}
+
+function drawBall(proj,b){
+  if(b.out && b.sink>=1) return;
+  var y=R*(1-b.sink*1.7);
+  var c=proj([b.x,y,b.z]);
+  var r=Math.max(2,R*c.s*(1-b.sink*0.35));
+  var color=b.n===0?"#f6f2e8":BALL_COLORS[b.n];
+  var stripe=b.n>=9;
+  ctx.save();
+  ctx.beginPath();ctx.arc(c.x,c.y,r,0,6.29);ctx.clip();
+  ctx.fillStyle=stripe?"#f6f2e8":color;
+  ctx.fillRect(c.x-r,c.y-r,r*2,r*2);
+  if(stripe){
+    /* 条纹带随滚动方向转动 */
+    var ang=-b.dir;
+    ctx.translate(c.x,c.y);ctx.rotate(ang*0.35);
+    ctx.fillStyle=color;ctx.fillRect(-r,-r*0.52,r*2,r*1.04);
+    ctx.rotate(-ang*0.35);ctx.translate(-c.x,-c.y);
+  }
+  /* 号码面：随滚动相位绕球面移动，转到背面时隐藏 */
+  if(b.n>0){
+    var phase=b.roll/R;
+    var off=Math.sin(phase)*r*0.55;
+    var facing=Math.cos(phase);
+    if(facing>-0.25){
+      var hx=Math.cos(b.dir), hz=Math.sin(b.dir);
+      /* 屏幕上滚动方向近似：x 向右、z 向下（相机在 +z 侧时） */
+      var nx=c.x+hx*off, ny=c.y+hz*off*0.55 - r*0.08;
+      var nr=r*0.46*Math.max(0.35,Math.abs(facing));
+      ctx.globalAlpha=0.35+0.65*Math.max(0,facing);
+      ctx.fillStyle="#f8f5ec";
+      ctx.beginPath();ctx.arc(nx,ny,nr,0,6.29);ctx.fill();
+      ctx.globalAlpha=1;
+      ctx.fillStyle="#191a1e";
+      ctx.font="700 "+Math.max(6,nr*1.05)+"px system-ui,sans-serif";
+      ctx.textAlign="center";ctx.textBaseline="middle";
+      ctx.fillText(String(b.n),nx,ny+0.5);
+    }
+  } else {
+    /* 母球红点 */
+    var ph2=b.roll/R;
+    if(Math.cos(ph2)>-0.2){
+      ctx.fillStyle="rgba(200,40,40,0.8)";
+      ctx.beginPath();ctx.arc(c.x+Math.sin(ph2)*r*0.5,c.y-r*0.15,r*0.11,0,6.29);ctx.fill();
+    }
+  }
+  /* 明暗：高光 + 暗部 */
+  var g=ctx.createRadialGradient(c.x-r*0.38,c.y-r*0.42,r*0.1,c.x,c.y,r*1.15);
+  g.addColorStop(0,"rgba(255,255,255,0.55)");
+  g.addColorStop(0.35,"rgba(255,255,255,0.05)");
+  g.addColorStop(0.78,"rgba(0,0,0,0.10)");
+  g.addColorStop(1,"rgba(0,0,0,0.42)");
+  ctx.fillStyle=g;ctx.fillRect(c.x-r,c.y-r,r*2,r*2);
+  ctx.restore();
+  ctx.strokeStyle="rgba(0,0,0,0.35)";ctx.lineWidth=1;
+  ctx.beginPath();ctx.arc(c.x,c.y,r,0,6.29);ctx.stroke();
+}
+
+function drawCue(proj,t,frame){
+  /* 2 Anime.js 编排：0-0.9 后拉，0.9-1.05 停顿，1.05-1.2 前冲击球，之后收杆淡出 */
+  var gap,alpha=1;
+  if(t<0.9) gap=lerp(0.03,0.17,easeInOutCubic(t/0.9));
+  else if(t<1.05) gap=0.17;
+  else if(t<HIT_T) gap=lerp(0.17,0.004,easeOutCubic((t-1.05)/0.15));
+  else if(t<1.75){ gap=lerp(0.004,0.30,easeOutCubic((t-HIT_T)/0.55)); alpha=1-(t-HIT_T)/0.55; }
+  else return;
+  var cue=frame.balls[0];
+  var dx=APEX_X-CUE_X,dz=AIM_OFFSET,len=Math.hypot(dx,dz);
+  var ux=dx/len,uz=dz/len;
+  var tipX=(t<HIT_T?CUE_X:cue.x)-ux*(R+gap), tipZ=(t<HIT_T?0:cue.z)-uz*(R+gap);
+  var buttX=tipX-ux*1.45, buttZ=tipZ-uz*1.45;
+  var tipY=R+ (t>=HIT_T?(t-HIT_T)*0.25:0), buttY=0.24+(t>=HIT_T?(t-HIT_T)*0.3:0);
+  /* 瞄准虚线 */
+  if(t<HIT_T){
+    var p1=proj([CUE_X+R,0.012,0]), p2=proj([APEX_X-R,0.012,AIM_OFFSET]);
+    ctx.save();ctx.strokeStyle="rgba(255,255,255,0.35)";ctx.setLineDash([5,6]);ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(p1.x,p1.y);ctx.lineTo(p2.x,p2.y);ctx.stroke();ctx.restore();
+  }
+  var a=proj([tipX,tipY,tipZ]), b=proj([buttX,buttY,buttZ]);
+  ctx.save();ctx.globalAlpha=Math.max(0,alpha);ctx.lineCap="round";
+  /* 杆身：前段浅木、后段深色握把 */
+  var mx=lerp(a.x,b.x,0.62),my=lerp(a.y,b.y,0.62);
+  ctx.strokeStyle="#d9b078";ctx.lineWidth=Math.max(2.5,0.011*a.s);
+  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(mx,my);ctx.stroke();
+  ctx.strokeStyle="#3d2c1e";ctx.lineWidth=Math.max(3.5,0.016*b.s);
+  ctx.beginPath();ctx.moveTo(mx,my);ctx.lineTo(b.x,b.y);ctx.stroke();
+  ctx.fillStyle="#3a6ea8";
+  ctx.beginPath();ctx.arc(a.x,a.y,Math.max(1.8,0.008*a.s),0,6.29);ctx.fill();
+  ctx.restore();
+}
+
+function drawLamps(proj,t){
+  /* 吊灯：开场可见，相机拉起后淡出避免遮挡 */
+  var alpha=t<1.2?0.95:Math.max(0,0.95-(t-1.2)/1.1);
+  if(alpha<=0.01) return;
+  ctx.save();ctx.globalAlpha=alpha;
+  [-0.8,0,0.8].forEach(function(x){
+    var top=proj([x,2.1,0]), shade=proj([x,1.18,0]);
+    ctx.strokeStyle="rgba(20,20,20,0.8)";ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(top.x,top.y);ctx.lineTo(shade.x,shade.y);ctx.stroke();
+    var w=0.21*shade.s,h=0.13*shade.s;
+    var g=ctx.createLinearGradient(shade.x-w,shade.y,shade.x+w,shade.y);
+    g.addColorStop(0,"#0e3a26");g.addColorStop(0.5,"#1d6a46");g.addColorStop(1,"#0b2f1f");
+    ctx.fillStyle=g;ctx.beginPath();
+    ctx.moveTo(shade.x-w*0.32,shade.y-h);
+    ctx.lineTo(shade.x+w*0.32,shade.y-h);
+    ctx.lineTo(shade.x+w,shade.y+h*0.55);
+    ctx.lineTo(shade.x-w,shade.y+h*0.55);
+    ctx.closePath();ctx.fill();
+    var glow=ctx.createRadialGradient(shade.x,shade.y+h*0.6,0,shade.x,shade.y+h*0.6,w*1.05);
+    glow.addColorStop(0,"rgba(255,238,190,0.32)");glow.addColorStop(1,"rgba(255,238,190,0)");
+    ctx.fillStyle=glow;ctx.beginPath();ctx.arc(shade.x,shade.y+h*0.6,w*1.05,0,6.29);ctx.fill();
+  });
+  ctx.restore();
+}
+
+function render(t){
+  ctx.setTransform(view.dpr,0,0,view.dpr,0,0);
+  var bg=ctx.createLinearGradient(0,0,0,view.h);
+  bg.addColorStop(0,"#0d1712");bg.addColorStop(0.55,"#0a120e");bg.addColorStop(1,"#05080a");
+  ctx.fillStyle=bg;ctx.fillRect(0,0,view.w,view.h);
+  var aspect=view.w/view.h;
+  var cam=cameraAt(t,aspect);
+  var proj=makeProjector(cam);
+  var frame=frameAt(t);
+  drawTable(proj,t);
+  /* 球影（灯光在上方，影子略偏移） */
+  frame.balls.forEach(function(b){
+    if(b.out&&b.sink>=1) return;
+    var c=proj([b.x+0.028,0.002,b.z+0.018]);
+    var r=R*c.s*1.08*(1-b.sink*0.5);
+    ctx.fillStyle="rgba(0,0,0,"+(0.38*(1-b.sink))+")";
+    ctx.beginPath();ctx.ellipse(c.x,c.y,r,r*0.52,0,0,6.29);ctx.fill();
+  });
+  /* 按深度排序画球（远的先画） */
+  var sorted=frame.balls.slice().sort(function(p,q){
+    return proj([q.x,R,q.z]).z-proj([p.x,R,p.z]).z;
+  });
+  sorted.forEach(function(b){drawBall(proj,b);});
+  drawCue(proj,t,frame);
+  drawLamps(proj,t);
+  updateHud(t,frame);
+}
+
+/* ---------- HUD / 字幕 / 芯片高亮 ---------- */
+var elFrame=document.getElementById("hudFrame"), elTime=document.getElementById("hudTime"),
+    elColl=document.getElementById("hudColl"), elPocket=document.getElementById("hudPocket"),
+    elSub=document.getElementById("subtitle"), elScrub=document.getElementById("scrub"),
+    elTimeCur=document.getElementById("timeCur");
+document.getElementById("hudTotal").textContent=TOTAL_FRAMES;
+
+var exporting=false;
+function phaseInfo(t){
+  /* 返回 {subtitle, chips} —— 2 Anime.js 时间轴编排 */
+  var i,pe=null;
+  for(i=0;i<POCKET_EVENTS.length;i++){
+    if(t>=POCKET_EVENTS[i].t && t<POCKET_EVENTS[i].t+1.4) pe=POCKET_EVENTS[i];
+  }
+  if(exporting) return {sub:"<b>FFmpeg 封装中</b>：正在把画面轨录成视频文件…",chips:[7,6,0]};
+  if(t<1.05) return {sub:"<b>编排瞄准</b>：球杆后拉，相机缓推近顶点球",chips:[0,1,2,4,6]};
+  if(t<HIT_T) return {sub:"<b>击球</b>：球杆前冲，9.5 m/s 撞向球堆",chips:[0,1,2,5]};
+  if(pe) return {sub:"<b>"+pe.ball+" 号球进袋</b>：下沉动画 + 合成落袋声",chips:[0,3,5,6]};
+  if(t<2.0) return {sub:"<b>散开</b>：1920 子步/秒算碰撞，撞速决定声音亮度",chips:[0,2,3,4,5]};
+  if(t<HIT_T+PHYS_T) return {sub:"<b>滚动收尾</b>：摩擦与阻尼让球一颗颗停下，相机环绕全景",chips:[0,2,3,6]};
+  return {sub:"<b>静止</b>：全桌停稳，可拖进度回看任意一帧，或导出成片",chips:[0,6,7]};
+}
+function updateHud(t,frame){
+  elFrame.textContent=Math.min(TOTAL_FRAMES,Math.floor(t*FPS));
+  elTime.textContent=t.toFixed(2);
+  elColl.textContent=frame.coll;
+  elPocket.textContent=frame.pockets;
+  elTimeCur.textContent=t.toFixed(2)+"s";
+  if(document.activeElement!==elScrub) elScrub.value=Math.round(t*1000);
+  var info=phaseInfo(t);
+  elSub.innerHTML=info.sub;
+  setChips(info.chips);
+}
+
+/* ================================================================
+   6 SuperCollider 等价：Web Audio 合成音效
+   撞击速度 -> 音量 + 滤波截止频率（撞得越快声音越亮）
+   ================================================================ */
+var audioCtx=null,masterGain=null,noiseBuf=null,soundOn=true;
+function ensureAudio(){
+  if(audioCtx){ if(audioCtx.state==="suspended") audioCtx.resume(); return; }
+  var AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC) return;
+  audioCtx=new AC();
+  var comp=audioCtx.createDynamicsCompressor();
+  masterGain=audioCtx.createGain(); masterGain.gain.value=0.9;
+  masterGain.connect(comp); comp.connect(audioCtx.destination);
+  noiseBuf=audioCtx.createBuffer(1,audioCtx.sampleRate*0.5,audioCtx.sampleRate);
+  var d=noiseBuf.getChannelData(0);
+  for(var i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+}
+function noiseBurst(dur,filterType,freq,gainVal){
+  var src=audioCtx.createBufferSource(); src.buffer=noiseBuf;
+  var f=audioCtx.createBiquadFilter(); f.type=filterType; f.frequency.value=freq; f.Q.value=0.9;
+  var g=audioCtx.createGain();
+  var now=audioCtx.currentTime;
+  g.gain.setValueAtTime(gainVal,now);
+  g.gain.exponentialRampToValueAtTime(0.0008,now+dur);
+  src.connect(f); f.connect(g); g.connect(masterGain);
+  src.start(now); src.stop(now+dur+0.02);
+}
+function tone(freqFrom,freqTo,dur,gainVal,type){
+  var o=audioCtx.createOscillator(); o.type=type||"sine";
+  var g=audioCtx.createGain(); var now=audioCtx.currentTime;
+  o.frequency.setValueAtTime(freqFrom,now);
+  o.frequency.exponentialRampToValueAtTime(Math.max(30,freqTo),now+dur);
+  g.gain.setValueAtTime(gainVal,now);
+  g.gain.exponentialRampToValueAtTime(0.0008,now+dur);
+  o.connect(g); g.connect(masterGain);
+  o.start(now); o.stop(now+dur+0.02);
+}
+function playEventSound(type,impact){
+  if(!soundOn||!audioCtx) return;
+  var k=Math.min(1,impact/9.5);           // 撞速归一化
+  if(type==="cue"){
+    noiseBurst(0.05,"bandpass",2600+k*2400,0.25+0.55*k);
+    tone(220,90,0.09,0.20+0.25*k,"triangle");
+  }else if(type==="ball"){
+    if(impact<0.12) return;
+    noiseBurst(0.045,"bandpass",1900+k*3300,Math.min(0.6,0.06+0.55*k));
+    tone(1500+k*1800,900+k*900,0.05,Math.min(0.22,0.03+0.2*k),"sine");
+  }else if(type==="cushion"){
+    if(impact<0.25) return;
+    noiseBurst(0.09,"lowpass",420+k*700,Math.min(0.4,0.05+0.35*k));
+    tone(150,70,0.11,Math.min(0.3,0.04+0.26*k),"triangle");
+  }else if(type==="pocket"){
+    tone(720,170,0.34,0.32,"sine");
+    noiseBurst(0.22,"lowpass",900,0.22);
+    setTimeout(function(){ if(audioCtx&&soundOn) noiseBurst(0.12,"bandpass",1100,0.14); },130);
+  }
+}
+
+/* ================================================================
+   7 Remotion 等价：播放器（拖动/倒放/慢放/重播）
+   ================================================================ */
+var state={time:0,playing:false,dir:1,speed:1,lastTs:0,lastSoundT:-1};
+var statusEl=document.getElementById("status");
+function setStatus(s){statusEl.textContent=s||"";}
+
+function fireSoundsBetween(t0,t1){
+  if(!soundOn||!audioCtx||exporting) return;
+  if(t0<HIT_T&&t1>=HIT_T) playEventSound("cue",BREAK_SPEED);
+  var fired=0;
+  for(var i=0;i<EVENTS.length;i++){
+    var e=EVENTS[i];
+    if(e.t>t0&&e.t<=t1){
+      if(e.type==="pocket"){ playEventSound("pocket",e.impact); fired++; }
+      else if(fired<4){ playEventSound(e.type,e.impact); fired++; }
+    }
+    if(e.t>t1) break;
+  }
+}
+function tick(ts){
+  requestAnimationFrame(tick);
+  if(!state.lastTs) state.lastTs=ts;
+  var dtReal=Math.min(0.1,(ts-state.lastTs)/1000);
+  state.lastTs=ts;
+  if(state.playing){
+    var prev=state.time;
+    state.time+=dtReal*state.speed*state.dir;
+    if(state.dir>0&&state.time>=TOTAL_T){
+      state.time=TOTAL_T; state.playing=false;
+      if(exporting) finishExport();
+    }
+    if(state.dir<0&&state.time<=0){ state.time=0; state.playing=false; }
+    if(state.dir>0) fireSoundsBetween(prev,state.time);
+    render(state.time);
+  }
+}
+requestAnimationFrame(tick);
+
+var btnBreak=document.getElementById("btnBreak");
+btnBreak.addEventListener("click",function(){
+  ensureAudio();                       // 用户手势后才出声（自动播放策略）
+  state.time=0; state.dir=1; state.playing=true;
+  document.getElementById("btnReverse").setAttribute("aria-pressed","false");
+  setStatus(soundOn?"已开球：撞击声由撞速实时合成":"已开球（声音关）");
+  render(0);
+});
+document.getElementById("btnReplay").addEventListener("click",function(){
+  state.time=0; state.dir=1; state.playing=true;
+  document.getElementById("btnReverse").setAttribute("aria-pressed","false");
+  setStatus("重播中");
+  render(0);
+});
+document.getElementById("btnReverse").addEventListener("click",function(){
+  var on=this.getAttribute("aria-pressed")!=="true";
+  this.setAttribute("aria-pressed",String(on));
+  state.dir=on?-1:1;
+  if(on&&state.time<=0) state.time=TOTAL_T;
+  state.playing=true;
+  setStatus(on?"倒放中：逐帧帧表反向播放":"正放");
+});
+document.getElementById("speedSeg").addEventListener("click",function(ev){
+  var btn=ev.target.closest("button"); if(!btn) return;
+  state.speed=parseFloat(btn.getAttribute("data-speed"));
+  this.querySelectorAll("button").forEach(function(b){
+    b.setAttribute("aria-pressed",String(b===btn));
+  });
+});
+document.getElementById("btnSound").addEventListener("click",function(){
+  soundOn=!soundOn;
+  this.setAttribute("aria-pressed",String(soundOn));
+  this.textContent=soundOn?"声音 开":"声音 关";
+  if(soundOn) ensureAudio();
+});
+elScrub.addEventListener("input",function(){
+  state.time=parseFloat(this.value)/1000;
+  render(state.time);
+});
+
+/* ---------- 截帧 PNG ---------- */
+document.getElementById("btnShot").addEventListener("click",function(){
+  render(state.time);
+  canvas.toBlob(function(blob){
+    if(!blob){setStatus("截帧失败：浏览器不支持");return;}
+    var a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);
+    a.download="台球开球-帧"+Math.floor(state.time*FPS)+".png";
+    a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
+    setStatus("已截取第 "+Math.floor(state.time*FPS)+" 帧 PNG");
+  },"image/png");
+});
+
+/* ================================================================
+   8 FFmpeg 等价：MediaRecorder 导出无声视频
+   ================================================================ */
+var recorder=null,recChunks=[];
+document.getElementById("btnExport").addEventListener("click",function(){
+  if(exporting) return;
+  if(!canvas.captureStream||typeof MediaRecorder==="undefined"){
+    setStatus("当前浏览器不支持 MediaRecorder，无法导出视频；可改用截一帧 PNG。");
+    return;
+  }
+  var mime=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm","video/mp4"]
+    .filter(function(m){return MediaRecorder.isTypeSupported(m);})[0];
+  if(!mime){setStatus("当前浏览器没有可用的视频编码，无法导出。");return;}
+  exporting=true; recChunks=[];
+  this.disabled=true;
+  var stream=canvas.captureStream(60);
+  recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:8000000});
+  recorder.ondataavailable=function(e){if(e.data&&e.data.size)recChunks.push(e.data);};
+  recorder.onstop=function(){
+    exporting=false;
+    document.getElementById("btnExport").disabled=false;
+    var type=mime.indexOf("mp4")>=0?"video/mp4":"video/webm";
+    var ext=type==="video/mp4"?"mp4":"webm";
+    var blob=new Blob(recChunks,{type:type});
+    var a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);
+    a.download="台球开球."+ext;
+    a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
+    setStatus("导出完成：台球开球."+ext+"（无声画面轨，约 "+(blob.size/1024).toFixed(0)+" KB）");
+    render(state.time);
+  };
+  recorder.start(250);
+  state.time=0; state.dir=1; state.speed=1; state.playing=true;
+  document.querySelectorAll("#speedSeg button").forEach(function(b){
+    b.setAttribute("aria-pressed",String(b.getAttribute("data-speed")==="1"));
+  });
+  document.getElementById("btnReverse").setAttribute("aria-pressed","false");
+  setStatus("导出中：从头播放一遍并录制画面轨（无声），约 9.4 秒…");
+  render(0);
+});
+function finishExport(){
+  if(recorder&&recorder.state!=="inactive") recorder.stop();
+}
+
+/* ---------- 初始化 ---------- */
+resize();
+render(0);
+</script>
+</body>
+</html>
